@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Daily Interactive English Quiz</title>
+<style>
+  :root{
+    --bg:#f6f8fa; --card:#ffffff; --accent:#1f8ef1; --muted:#6b7280;
+    --success:#10b981; --danger:#ef4444;
+  }
+  *{box-sizing:border-box}
+  body{font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;margin:0;background:linear-gradient(180deg,#eef2ff 0%,var(--bg) 100%);color:#0f172a}
+  .wrap{max-width:980px;margin:32px auto;padding:20px}
+  header{display:flex;align-items:center;gap:16px}
+  h1{margin:0;font-size:1.25rem}
+  .meta{margin-left:auto;color:var(--muted);font-size:0.95rem}
+  .card{background:var(--card);border-radius:12px;padding:18px;margin-top:18px;box-shadow:0 6px 20px rgba(16,24,40,0.06)}
+  .btn{background:var(--accent);color:white;padding:10px 14px;border-radius:8px;border:0;cursor:pointer;font-weight:600}
+  .btn.ghost{background:transparent;border:1px solid #e6eefc;color:var(--accent)}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  .question{margin-top:12px;padding:12px;border-radius:10px;background:#fbfbff;border:1px solid #eef2ff}
+  .qhead{display:flex;align-items:center;gap:12px}
+  .qnum{background:#eef2ff;color:var(--accent);padding:6px 10px;border-radius:8px;font-weight:700}
+  .options{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+  .option{padding:10px;border-radius:8px;border:1px solid #e6eefc;cursor:pointer}
+  .option.selected{background:#eef7ff;border-color:var(--accent)}
+  input[type="text"]{width:100%;padding:10px;border-radius:8px;border:1px solid #e6eefc}
+  .feedback{margin-top:12px;padding:10px;border-radius:8px;background:#f8fafc;border-left:4px solid #c7f3d2}
+  .small{font-size:0.9rem;color:var(--muted)}
+  .row{display:flex;gap:8px;align-items:center}
+  .score{font-size:1.1rem;font-weight:700;color:var(--accent)}
+  .example{margin-top:8px;padding:10px;border-radius:8px;background:#fff8ea;border-left:4px solid #ffd8a8}
+  .hint{font-size:0.95rem;color:var(--muted)}
+  footer{margin-top:18px;text-align:center;color:var(--muted);font-size:0.9rem}
+  @media(max-width:640px){.row{flex-direction:column;align-items:flex-start}}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Daily Interactive English Quiz — Speak like a native</h1>
+      <div class="meta" id="todayMeta"></div>
+    </header>
+
+    <div class="card" id="introCard">
+      <div class="row">
+        <div>
+          <p class="small">매일 5문제씩 영어 말하기·쓰기·듣기 연습을 할 수 있는 페이지입니다. 각 문항에는 원어민 예시와 개선팁이 제공됩니다.</p>
+          <p class="small">음성 인식을 사용하여 자신의 답을 녹음하고 바로 분석해보세요. (브라우저 권한 필요)</p>
+        </div>
+      </div>
+      <div style="margin-top:12px" class="controls">
+        <button class="btn" id="startBtn">Start Today's Quiz</button>
+        <button class="btn ghost" id="resetBtn">Reset Progress</button>
+      </div>
+      <div style="margin-top:12px" class="small">Tip: Try to speak for 30–60 seconds for open questions — 자연스럽게 말하는 연습에 도움됩니다.</div>
+    </div>
+
+    <div id="quizArea" style="display:none">
+      <div id="questionContainer"></div>
+
+      <div style="margin-top:12px" class="controls">
+        <button class="btn" id="submitBtn">Submit Answers</button>
+        <button class="btn ghost" id="nextBtn" style="display:none">New Quiz</button>
+        <div style="margin-left:auto" class="small">Score: <span id="liveScore">0</span>/5</div>
+      </div>
+
+      <div id="resultCard" class="card" style="display:none;margin-top:14px"></div>
+    </div>
+
+    <footer>
+      <div id="streakInfo">Loading progress...</div>
+      <div style="margin-top:8px" class="small">Built for OPIC-style practice — 커스터마이징 원하면 알려줘요.</div>
+    </footer>
+  </div>
+
+<script>
+/* ==========================
+   Problem bank (sample)
+   각 문항에 type: 'mc'|'fill'|'open'
+   - mc: choices array, answer index
+   - fill: blank with answer string (비교는 소문자 trim)
+   - open: short prompt, expects spoken/written free response; we provide example + scoring hint
+   ==========================*/
+const questions = [
+  {id:1, type:'open', prompt:"Describe a memorable trip you took. Where did you go and why was it memorable?", example:
+    "I went to Jeju Island last spring. The scenery was breathtaking and we tried local seafood. The trip was memorable because I relaxed and reconnected with my friend after a long time.", tips:"Start with a short summary sentence, then give 2-3 specific details (place, activity, feeling)."},
+  {id:2, type:'mc', prompt:"Choose the best response: 'How do you usually spend your weekends?'", choices:[
+    "I usually cook at home and watch TV.",
+    "I am going to the store yesterday.",
+    "I will working on weekend."
+  ], answer:0, example:"I usually go hiking or meet friends for coffee. Sometimes I spend a quiet day at home reading."},
+  {id:3, type:'fill', prompt:"Fill in the blank: I have been living in Seoul ___ 2015.", answer:"since", example:"I have been living in Seoul since 2015. (정확한 시점 표시에 since 사용)"},
+  {id:4, type:'open', prompt:"Talk about a challenging situation at work and how you handled it.", example:"My team once missed a deadline due to miscommunication. I organized a short meeting, clarified responsibilities, and we completed the remaining tasks by prioritizing the most critical items.", tips:"Explain the problem briefly, your actions, and the result (STAR 구조: Situation, Task, Action, Result)."},
+  {id:5, type:'mc', prompt:"Choose the correct sentence:", choices:[
+    "He suggested to go early.",
+    "He suggested going early.",
+    "He suggested goes early."
+  ], answer:1, example:"She suggested taking the earlier train to avoid traffic."},
+  {id:6, type:'fill', prompt:"Fill in the blank: If I ___ more time, I would travel more.", answer:"had", example:"If I had more time, I would travel more. (가정법 과거)"},
+  {id:7, type:'open', prompt:"Introduce yourself in 30 seconds as if meeting a colleague for the first time.", example:"Hi, I'm Jiyoung. I work in marketing for a telecom company. I enjoy data-driven campaigns and I like hiking on weekends. It's great to meet you.", tips:"Keep it short: name, job/role, one or two personal interests."}
+];
+
+/* ============== App state ================ */
+const QUIZ_SIZE = 5;
+let todaysSet = [];
+let answers = {}; // id -> {user:..., correct:bool, points, feedback}
+let startDate = new Date().toISOString().slice(0,10);
+
+/* ------- DOM ------- */
+const todayMeta = document.getElementById('todayMeta');
+const startBtn = document.getElementById('startBtn');
+const resetBtn = document.getElementById('resetBtn');
+const quizArea = document.getElementById('quizArea');
+const questionContainer = document.getElementById('questionContainer');
+const submitBtn = document.getElementById('submitBtn');
+const nextBtn = document.getElementById('nextBtn');
+const resultCard = document.getElementById('resultCard');
+const liveScore = document.getElementById('liveScore');
+const streakInfo = document.getElementById('streakInfo');
+
+/* show today date */
+todayMeta.textContent = new Date().toLocaleDateString();
+
+/* Local progress */
+function loadProgress(){
+  const data = JSON.parse(localStorage.getItem('daily_english_progress')||'{}');
+  return data;
+}
+function saveProgress(obj){
+  localStorage.setItem('daily_english_progress', JSON.stringify(obj));
+}
+function updateStreakUI(){
+  const data = loadProgress();
+  const last = data.lastDate||'none';
+  const streak = data.streak||0;
+  streakInfo.innerHTML = `Last practice: <strong>${last}</strong> · Current streak: <strong>${streak} day(s)</strong>`;
+}
+
+/* Reset progress */
+resetBtn.addEventListener('click', ()=>{
+  if(confirm('Reset local progress and streak?')) {
+    localStorage.removeItem('daily_english_progress');
+    updateStreakUI();
+    alert('Progress reset.');
+  }
+});
+
+/* Start quiz */
+startBtn.addEventListener('click', ()=>{
+  startQuiz();
+});
+
+function startQuiz(){
+  // choose random QUIZ_SIZE unique questions
+  todaysSet = shuffleArray(questions).slice(0, QUIZ_SIZE);
+  answers = {};
+  questionContainer.innerHTML = '';
+  resultCard.style.display='none';
+  quizArea.style.display='block';
+  nextBtn.style.display='none';
+  submitBtn.style.display='inline-block';
+  liveScore.textContent = '0';
+
+  todaysSet.forEach((q, idx)=>{
+    const el = renderQuestion(q, idx+1);
+    questionContainer.appendChild(el);
+  });
+}
+
+/* Render question element */
+function renderQuestion(q, num){
+  const container = document.createElement('div');
+  container.className = 'question';
+  container.dataset.qid = q.id;
+
+  const head = document.createElement('div');
+  head.className = 'qhead';
+  head.innerHTML = `<div class="qnum">${num}</div><div style="flex:1"><strong>${escapeHtml(q.prompt)}</strong></div>`;
+  container.appendChild(head);
+
+  const body = document.createElement('div');
+  body.className = 'qbody';
+
+  if(q.type === 'mc'){
+    const optwrap = document.createElement('div');
+    optwrap.className = 'options';
+    q.choices.forEach((c, i)=>{
+      const opt = document.createElement('div');
+      opt.className = 'option';
+      opt.tabIndex = 0;
+      opt.textContent = c;
+      opt.addEventListener('click', ()=> {
+        // deselect siblings
+        Array.from(optwrap.children).forEach(ch => ch.classList.remove('selected'));
+        opt.classList.add('selected');
+        answers[q.id] = answers[q.id] || {};
+        answers[q.id].user = i;
+        // live check
+        updateLiveScorePreview();
+      });
+      optwrap.appendChild(opt);
+    });
+    body.appendChild(optwrap);
+  } else if(q.type === 'fill'){
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = 'Type your answer here';
+    input.addEventListener('input', ()=> {
+      answers[q.id] = answers[q.id] || {};
+      answers[q.id].user = input.value;
+      updateLiveScorePreview();
+    });
+    body.appendChild(input);
+  } else if(q.type === 'open'){
+    const hint = document.createElement('div');
+    hint.className = 'small';
+    hint.textContent = 'Speak or type your short answer. Click "Speak" to record and transcribe.';
+    const textarea = document.createElement('textarea');
+    textarea.rows = 3;
+    textarea.style.width='100%';
+    textarea.style.marginTop='8px';
+    textarea.placeholder = 'Type your response or use Speak';
+    textarea.addEventListener('input', ()=> {
+      answers[q.id] = answers[q.id] || {};
+      answers[q.id].user = textarea.value;
+    });
+
+    const controls = document.createElement('div');
+    controls.className = 'row';
+    controls.style.marginTop='8px';
+    const speakBtn = document.createElement('button');
+    speakBtn.className='btn ghost';
+    speakBtn.textContent = '🎤 Speak';
+    const stopBtn = document.createElement('button');
+    stopBtn.className='btn ghost';
+    stopBtn.textContent = '⏹ Stop';
+    stopBtn.style.display='none';
+
+    const speakingNote = document.createElement('div');
+    speakingNote.className='small';
+    speakingNote.style.marginLeft='8px';
+    speakingNote.textContent = 'Speech recognition: not started';
+
+    controls.appendChild(speakBtn);
+    controls.appendChild(stopBtn);
+    controls.appendChild(speakingNote);
+
+    body.appendChild(hint);
+    body.appendChild(textarea);
+    body.appendChild(controls);
+
+    /* Speech recognition handling */
+    let recognition, recognizing=false;
+    if('webkitSpeechRecognition' in window || 'SpeechRecognition' in window){
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognition = new SR();
+      recognition.lang = 'en-US';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognition.onstart = ()=>{ recognizing=true; speakingNote.textContent = 'Listening...'; speakBtn.style.display='none'; stopBtn.style.display='inline-block'; }
+      recognition.onend = ()=>{ recognizing=false; speakBtn.style.display='inline-block'; stopBtn.style.display='none'; speakingNote.textContent = 'Recognition stopped'; }
+      recognition.onerror = (e)=>{ speakingNote.textContent = 'Error: ' + e.error; }
+      recognition.onresult = (ev)=>{
+        const text = ev.results[0][0].transcript;
+        textarea.value = textarea.value ? (textarea.value + ' ' + text) : text;
+        answers[q.id] = answers[q.id] || {};
+        answers[q.id].user = textarea.value;
+        speakingNote.textContent = 'Transcribed: "' + text + '"';
+        updateLiveScorePreview();
+      };
+    } else {
+      speakBtn.disabled = true;
+      speakBtn.title = 'SpeechRecognition not supported in this browser';
+      speakingNote.textContent = 'SpeechRecognition not supported on this browser';
+    }
+
+    speakBtn.addEventListener('click', ()=>{
+      if(recognition) recognition.start();
+    });
+    stopBtn.addEventListener('click', ()=>{ if(recognition) recognition.stop(); });
+
+  }
+
+  // example toggle
+  const exWrap = document.createElement('div');
+  exWrap.style.marginTop='10px';
+  const showEx = document.createElement('button');
+  showEx.className='btn ghost';
+  showEx.textContent = 'Show Example Answer';
+  const exBox = document.createElement('div');
+  exBox.className='example';
+  exBox.style.display='none';
+  exBox.innerHTML = `<strong>Example:</strong> <div style="margin-top:6px">${escapeHtml(q.example||'No example')}</div><div class="hint" style="margin-top:6px">${escapeHtml(q.tips||'')}</div>`;
+
+  showEx.addEventListener('click', ()=> {
+    exBox.style.display = exBox.style.display === 'none' ? 'block' : 'none';
+  });
+
+  exWrap.appendChild(showEx);
+  exWrap.appendChild(exBox);
+
+  body.appendChild(exWrap);
+  container.appendChild(body);
+  return container;
+}
+
+/* Submit and grading */
+submitBtn.addEventListener('click', ()=>{
+  if(Object.keys(answers).length < QUIZ_SIZE){
+    if(!confirm('You have unanswered questions. Submit anyway?')) return;
+  }
+  gradeQuiz();
+});
+
+function gradeQuiz(){
+  let total = 0;
+  let points = 0;
+  const feedbacks = [];
+  todaysSet.forEach(q=>{
+    total++;
+    const a = answers[q.id] && answers[q.id].user;
+    if(q.type === 'mc'){
+      const correct = (a === q.answer);
+      const point = correct ? 1 : 0;
+      points += point;
+      feedbacks.push({
+        q,qid:q.id, user: a==null?null:q.choices[a], correct:correct, point:point,
+        message: correct ? 'Good!' : `Correct answer: "${q.choices[q.answer]}".`
+      });
+    } else if(q.type === 'fill'){
+      const user = (a||'').trim().toLowerCase();
+      const correct = user === q.answer.toLowerCase();
+      const point = correct ? 1 : 0;
+      points += point;
+      feedbacks.push({
+        q,qid:q.id, user:a||null, correct:correct, point:point,
+        message: correct ? 'Correct usage.' : `Fill: "${q.answer}".`
+      });
+    } else if(q.type === 'open'){
+      // open question: heuristic scoring
+      const user = (a||'').trim();
+      let point = 0;
+      let message = '';
+      if(!user) { point = 0; message = 'No answer provided.'; }
+      else {
+        // naive check: length and presence of verbs/nouns
+        const words = user.split(/\s+/).length;
+        if(words >= 20) point = 1; // encourage longer answer
+        else if(words >= 8) point = 0.5;
+        else point = 0;
+        message = `Length: ${words} words. Try to include 2-3 specific details.`;
+      }
+      points += point;
+      feedbacks.push({q,qid:q.id,user:user,correct:point>=1,point:point,message:message});
+    }
+  });
+
+  // show result
+  renderResult(feedbacks, points, total);
+  // save progress
+  const prog = loadProgress();
+  const prevDate = prog.lastDate;
+  if(prevDate !== startDate){
+    // new day
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0,10);
+    if(prevDate === yesterday) prog.streak = (prog.streak||0) + 1;
+    else prog.streak = 1;
+    prog.lastDate = startDate;
+  }
+  prog.lastScore = (points/total*100).toFixed(0);
+  saveProgress(prog);
+  updateStreakUI();
+}
+
+/* Render result card */
+function renderResult(feeds, points, total){
+  resultCard.style.display='block';
+  const percent = Math.round(points/total * 100);
+  let html = `<div style="display:flex;align-items:center;gap:12px"><div class="score">${percent}%</div><div class="small">You scored <strong>${points}</strong> out of ${total} (open answers partially scored).</div></div>`;
+  html += `<div style="margin-top:12px">`;
+  feeds.forEach((f, i)=>{
+    html += `<div style="margin-top:10px;padding:10px;border-radius:8px;background:#fff;border:1px solid #eef2ff">
+      <div style="font-weight:700">Q${i+1}. ${escapeHtml(f.q.prompt)}</div>
+      <div style="margin-top:6px"><strong>Your answer:</strong> <span class="small">${escapeHtml(f.user||'—')}</span></div>
+      <div style="margin-top:6px"><strong>Feedback:</strong> <span class="small">${escapeHtml(f.message)}</span></div>
+      <div style="margin-top:8px" class="example"><strong>Example:</strong><div style="margin-top:6px">${escapeHtml(f.q.example||'—')}</div></div>
+    </div>`;
+  });
+  html += `</div>`;
+  html += `<div style="margin-top:12px" class="small">Tip: Click "New Quiz" for another set. Try to speak each open question aloud and record yourself.</div>`;
+  resultCard.innerHTML = html;
+
+  // update liveScore display to show actual points
+  liveScore.textContent = `${points}/${total}`;
+  submitBtn.style.display='none';
+  nextBtn.style.display='inline-block';
+  nextBtn.onclick = ()=> { startQuiz(); window.scrollTo({top:0,behavior:'smooth'}); };
+}
+
+/* Live score preview for certain question types (simple) */
+function updateLiveScorePreview(){
+  let s = 0;
+  todaysSet.forEach(q=>{
+    const a = answers[q.id] && answers[q.id].user;
+    if(q.type === 'mc') { if(a === q.answer) s += 1; }
+    else if(q.type === 'fill') { if((a||'').trim().toLowerCase() === q.answer.toLowerCase()) s += 1; }
+    // open not included in live preview
+  });
+  liveScore.textContent = `${s}`;
+}
+
+/* ========== utils ========== */
+function shuffleArray(arr){ return arr.slice().sort(()=>Math.random()-0.5); }
+function escapeHtml(s){ if(s==null) return ''; return s.toString().replace(/[&<>"']/g, (m)=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+
+/* init */
+updateStreakUI();
+
+/* Optional: start automatically if user already did today */
+(function autoStartIfDone(){
+  const prog = loadProgress();
+  if(prog.lastDate === startDate){
+    // user already did today - show message and offer new quiz
+    streakInfo.innerHTML += ` · You already practiced today (score: ${prog.lastScore || '—'}%). Click Start to try again.`;
+  }
+})();
+</script>
+</body>
+</html>
